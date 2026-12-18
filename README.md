@@ -1,29 +1,94 @@
-Working in a command line environment is recommended for ease of use with git and dvc. If on Windows, WSL1 or 2 is recommended.
+# Census Income Prediction API
 
-# Environment Set up (pip or conda)
-* Option 1: use the supplied file `environment.yml` to create a new environment with conda
-* Option 2: use the supplied file `requirements.txt` to create a new environment with pip
-    
-## Repositories
-* Create a directory for the project and initialize git.
-    * As you work on the code, continually commit changes. Trained models you want to use in production must be committed to GitHub.
-* Connect your local git repo to GitHub.
-* Setup GitHub Actions on your repo. You can use one of the pre-made GitHub Actions if at a minimum it runs pytest and flake8 on push and requires both to pass without error.
-    * Make sure you set up the GitHub Action to have the same version of Python as you used in development.
+This project trains a classification model on Census income data
+and serves predictions through FastAPI. The model predicts whether
+a person's annual income is above $50,000 or at most $50,000.
 
-# Data
-* Download census.csv and commit it to dvc.
-* This data is messy, try to open it in pandas and see what you get.
-* To clean it, use your favorite text editor to remove all spaces.
+## Repository
 
-# Model
-* Using the starter code, write a machine learning model that trains on the clean data and saves the model. Complete any function that has been started.
-* Write unit tests for at least 3 functions in the model code.
-* Write a function that outputs the performance of the model on slices of the data.
-    * Suggestion: for simplicity, the function can just output the performance on slices of just the categorical features.
-* Write a model card using the provided template.
+https://github.com/jdix273/Deploying-a-Scalable-ML-Pipeline-with-FastAPI
 
-# API Creation
-*  Create a RESTful API using FastAPI this must implement:
-    * GET on the root giving a welcome message.
-    * POST that does model inference.
+## Setup
+
+The project was developed using Python 3.10.
+
+Install the dependencies:
+
+```bash
+python -m pip install -r requirements.txt
+python -m pip install flake8
+```
+
+## Train the Model
+
+From the project directory, run:
+
+```bash
+python train_model.py
+```
+
+The script loads and cleans the data, creates an 80/20 stratified
+train-test split, and trains a Random Forest classifier.
+
+It saves the compressed model and encoders in the model folder.
+Performance results for categorical data slices are saved in
+slice_output.txt.
+
+## Model Results
+
+The model achieved the following results on the test set for
+the >50K class:
+
+- Precision: 0.7338
+- Recall: 0.6365
+- F1: 0.6817
+
+See model_card.md for more information about the model, data,
+and limitations.
+
+## Run the Tests
+
+```bash
+python -m pytest test_ml.py -v
+```
+
+The test suite includes nine tests covering model training,
+predictions, saving and loading, preprocessing, metrics,
+slice evaluation, and income label conversion.
+
+Check code formatting with:
+
+```bash
+python -m flake8 . --count --max-complexity=10 --max-line-length=127 --statistics
+```
+
+GitHub Actions runs pytest and Flake8 on each push.
+
+## Run the API
+
+Start the API from the project directory:
+
+```bash
+python -m uvicorn main:app --host 0.0.0.0 --port 8000
+```
+
+Keep the server running and open a second terminal in the
+project directory. Run:
+
+```bash
+python local_api.py
+```
+
+The script sends a GET request to / and a POST request to /data/.
+It prints the status codes, welcome message, and income prediction.
+
+Interactive API documentation is available at
+http://127.0.0.1:8000/docs while the server is running.
+
+## Screenshots
+
+The screenshots folder contains:
+
+- local_api.png: successful GET and POST requests.
+- unit_test.png: all nine unit tests passing.
+- continuous_integration.png: a successful GitHub Actions run.
