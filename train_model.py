@@ -1,4 +1,4 @@
-import os
+from pathlib import Path
 
 import pandas as pd
 from sklearn.model_selection import train_test_split
@@ -12,76 +12,102 @@ from ml.model import (
     save_model,
     train_model,
 )
-# TODO: load the cencus.csv data
-project_path = "Your path here"
-data_path = os.path.join(project_path, "data", "census.csv")
-print(data_path)
-data = None # your code here
 
-# TODO: split the provided data to have a train dataset and a test dataset
-# Optional enhancement, use K-fold cross validation instead of a train-test split.
-train, test = None, None# Your code here
 
-# DO NOT MODIFY
-cat_features = [
-    "workclass",
-    "education",
-    "marital-status",
-    "occupation",
-    "relationship",
-    "race",
-    "sex",
-    "native-country",
-]
+def main():
+    """Train, save, and evaluate the Census income model."""
+    project_path = Path(__file__).resolve().parent
+    data_path = project_path / "data" / "census.csv"
 
-# TODO: use the process_data function provided to process the data.
-X_train, y_train, encoder, lb = process_data(
-    # your code here
-    # use the train dataset 
-    # use training=True
-    # do not need to pass encoder and lb as input
+    data = pd.read_csv(data_path, skipinitialspace=True)
+    data.columns = data.columns.str.strip()
+
+    for column in data.select_dtypes(include="object").columns:
+        data[column] = data[column].str.strip()
+
+    print(f"Loaded {len(data):,} rows and {len(data.columns)} columns.")
+    print("Income label counts:")
+    print(data["salary"].value_counts())
+
+    train, test = train_test_split(
+        data,
+        test_size=0.20,
+        random_state=42,
+        stratify=data["salary"],
     )
 
-X_test, y_test, _, _ = process_data(
-    test,
-    categorical_features=cat_features,
-    label="salary",
-    training=False,
-    encoder=encoder,
-    lb=lb,
-)
+    cat_features = [
+        "workclass",
+        "education",
+        "marital-status",
+        "occupation",
+        "relationship",
+        "race",
+        "sex",
+        "native-country",
+    ]
 
-# TODO: use the train_model function to train the model on the training dataset
-model = None # your code here
+    X_train, y_train, encoder, lb = process_data(
+        train,
+        categorical_features=cat_features,
+        label="salary",
+        training=True,
+    )
 
-# save the model and the encoder
-model_path = os.path.join(project_path, "model", "model.pkl")
-save_model(model, model_path)
-encoder_path = os.path.join(project_path, "model", "encoder.pkl")
-save_model(encoder, encoder_path)
+    X_test, y_test, _, _ = process_data(
+        test,
+        categorical_features=cat_features,
+        label="salary",
+        training=False,
+        encoder=encoder,
+        lb=lb,
+    )
 
-# load the model
-model = load_model(
-    model_path
-) 
+    model = train_model(X_train, y_train)
 
-# TODO: use the inference function to run the model inferences on the test dataset.
-preds = None # your code here
+    model_dir = project_path / "model"
+    model_path = model_dir / "model.pkl"
 
-# Calculate and print the metrics
-p, r, fb = compute_model_metrics(y_test, preds)
-print(f"Precision: {p:.4f} | Recall: {r:.4f} | F1: {fb:.4f}")
+    save_model(model, model_path)
+    save_model(encoder, model_dir / "encoder.pkl")
+    save_model(lb, model_dir / "lb.pkl")
+    print(f"Saved model and encoders to {model_dir}")
 
-# TODO: compute the performance on model slices using the performance_on_categorical_slice function
-# iterate through the categorical features
-for col in cat_features:
-    # iterate through the unique values in one categorical feature
-    for slicevalue in sorted(test[col].unique()):
-        count = test[test[col] == slicevalue].shape[0]
-        p, r, fb = performance_on_categorical_slice(
-            # your code here
-            # use test, col and slicevalue as part of the input
-        )
-        with open("slice_output.txt", "a") as f:
-            print(f"{col}: {slicevalue}, Count: {count:,}", file=f)
-            print(f"Precision: {p:.4f} | Recall: {r:.4f} | F1: {fb:.4f}", file=f)
+    model = load_model(model_path)
+    preds = inference(model, X_test)
+
+    precision, recall, f1 = compute_model_metrics(y_test, preds)
+    print(
+        f"Precision: {precision:.4f} | "
+        f"Recall: {recall:.4f} | F1: {f1:.4f}"
+    )
+
+    slice_path = project_path / "slice_output.txt"
+
+    with slice_path.open("w", encoding="utf-8") as output:
+        for column in cat_features:
+            for slice_value in sorted(test[column].dropna().unique()):
+                count = int((test[column] == slice_value).sum())
+
+                precision, recall, f1 = performance_on_categorical_slice(
+                    data=test,
+                    column_name=column,
+                    slice_value=slice_value,
+                    categorical_features=cat_features,
+                    label="salary",
+                    encoder=encoder,
+                    lb=lb,
+                    model=model,
+                )
+
+                output.write(
+                    f"{column}: {slice_value}, Count: {count:,}\n"
+                    f"Precision: {precision:.4f} | "
+                    f"Recall: {recall:.4f} | F1: {f1:.4f}\n\n"
+                )
+
+    print(f"Saved slice metrics to {slice_path}")
+
+
+if __name__ == "__main__":
+    main()
